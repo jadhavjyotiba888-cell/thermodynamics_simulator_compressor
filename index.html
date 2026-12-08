@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Steady Flow Energy Equation (SFEE) — Air Compressor Simulator</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- jsPDF for Academic Report Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body, button, input, select, textarea, table {
+      font-family: 'Times New Roman', Times, serif;
+    }
+
+    body {
+      background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 48%, #e0f2fe 100%);
+      color: #0f172a;
+      min-height: 100vh;
+    }
+
+    .serif-heading {
+      font-family: 'Times New Roman', Times, serif;
+    }
+
+    .eng-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fcff 100%);
+      border: 1px solid #bae6fd;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(14, 116, 144, 0.06);
+    }
+
+    .input-box {
+      width: 100%;
+      padding: 0.35rem 0.65rem;
+      font-size: 0.8125rem;
+      border: 1px solid #bae6fd;
+      border-radius: 10px;
+      background-color: #ffffff;
+      color: #0f172a;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .input-box:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+    }
+
+    .input-box:disabled {
+      background-color: #f0f9ff;
+      color: #64748b;
+      cursor: not-allowed;
+    }
+
+    @keyframes flowStreamIn {
+      0% { stroke-dashoffset: 36; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes flowStreamOut {
+      0% { stroke-dashoffset: 24; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes rotorBladePulse {
+      0%, 100% { transform: scaleY(0.92); opacity: 0.75; }
+      50% { transform: scaleY(1.06); opacity: 1; }
+    }
+
+    @keyframes workPulse {
+      0%, 100% { stroke-dashoffset: 28; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes heatRadiate {
+      0% { stroke-dashoffset: 24; opacity: 0.95; }
+      100% { stroke-dashoffset: 0; opacity: 0.55; }
+    }
+
+    .anim-flow-in {
+      stroke-dasharray: 8 10;
+      animation: flowStreamIn var(--flow-in-dur, 1.1s) linear infinite;
+    }
+
+    .anim-flow-out {
+      stroke-dasharray: 6 6;
+      animation: flowStreamOut var(--flow-out-dur, 0.65s) linear infinite;
+    }
+
+    .anim-rotor-blade {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotorBladePulse var(--rotor-dur, 0.55s) ease-in-out infinite;
+    }
+
+    .anim-work-stream {
+      stroke-dasharray: 7 7;
+      animation: workPulse var(--work-dur, 0.7s) linear infinite;
+    }
+
+    .anim-heat-stream {
+      stroke-dasharray: 6 6;
+      animation: heatRadiate var(--heat-dur, 1.0s) linear infinite;
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Top Academic Header (scrolls naturally with page) -->
+  <header class="bg-gradient-to-r from-white via-sky-50 to-sky-100 border-b border-sky-200 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-gradient-to-br from-sky-100 to-sky-200 border border-sky-300 text-sky-900 flex items-center justify-center font-bold text-sm shadow-xs">
+          SFEE
+        </div>
+        <div>
+          <h1 class="serif-heading text-lg sm:text-xl font-bold text-sky-950 tracking-tight leading-tight">
+            Steady Flow Energy Equation (SFEE) — Air Compressor Simulator
+          </h1>
+        </div>
+      </div>
+
+      <button type="button" onclick="downloadPDFReport()"
+        class="px-3.5 py-1.5 text-xs font-semibold rounded-full bg-gradient-to-r from-sky-100 to-sky-200 hover:from-sky-200 hover:to-sky-300 text-sky-900 border border-sky-300 transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+        <svg class="w-3.5 h-3.5 text-sky-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        Download PDF Report
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+
+    <!-- Top Grid: Wider Left Input Parameters (5 cols) | Compact Right Schematic + Outputs (7 cols) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+      <!-- LEFT COLUMN (5 cols): Wider & More Compact Input Parameters -->
+      <section class="lg:col-span-5 eng-card p-3.5 flex flex-col justify-between space-y-2.5">
+
+        <!-- Validation Error Banner -->
+        <div id="error-box" class="hidden bg-red-50 border border-red-200 text-red-800 px-3 py-1.5 rounded-xl text-xs">
+          <strong class="font-bold">Input Error:</strong> <span id="error-msg"></span>
+        </div>
+
+        <!-- 1. Analysis Mode Selection -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900">
+              1. Analysis Mode &amp; Target
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-mode-forward" onclick="setMode('forward')"
+                class="px-3 py-1 text-[11px] font-semibold rounded-full bg-gradient-to-r from-sky-100 to-sky-200 text-sky-950 border border-sky-300 shadow-xs transition cursor-pointer">
+                Forward Mode
+              </button>
+              <button type="button" id="btn-mode-inverse" onclick="setMode('inverse')"
+                class="px-3 py-1 text-[11px] font-semibold rounded-full bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition cursor-pointer">
+                Inverse Mode
+              </button>
+            </div>
+          </div>
+
+          <select id="solve-for" onchange="onSolveForChange()" class="input-box font-medium">
+            <!-- Options populated dynamically -->
+          </select>
+        </div>
+
+        <!-- 2. Operating State Parameters -->
+        <div class="border-t border-sky-200 pt-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900 mb-1.5">
+            2. Operating State Parameters
+          </h2>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2">
+            <div id="field-mdot">
+              <label for="inp-mdot" class="block text-[11px] font-bold text-slate-700 mb-0.5">
+                Mass Flow, <i>m&#775;</i> (kg/s)
+              </label>
+              <input type="number" step="any" id="inp-mdot" value="1.5" oninput="runAnalysis()" class="input-box" />
+            </div>
+
+            <div id="field-eta">
+              <label for="inp-eta" class="block text-[11px] font-bold text-slate-700 mb-0.5">
+                Efficiency, <i>&eta;<sub>c</sub></i> (%)
+              </label>
+              <input type="number" step="any" id="inp-eta" value="85" oninput="runAnalysis()" class="input-box" />
+            </div>
+
+            <div id="field-qdot">
+              <label for="inp-qdot" class="block text-[11px] font-bold text-slate-700 mb-0.5">
+                Heat, <i>Q&#775;<sub>cv</sub></i> (kW)
+              </label>
+              <input type="number" step="any" id="inp-qdot" value="-18" oninput="runAnalysis()" class="input-box" />
+            </div>
+
+            <div id="field-wdot" class="hidden">
+              <label for="inp-wdot" class="block text-[11px] font-bold text-slate-700 mb-0.5">
+                Shaft Power, <i>|W&#775;<sub>cv</sub>|</i> (kW)
+              </label>
+              <input type="number" step="any" id="inp-wdot" value="373" oninput="runAnalysis()" class="input-box" />
+            </div>
+          </div>
+
+          <!-- Section 1: Inlet Suction State -->
+          <div class="bg-gradient-to-b from-white to-sky-50/90 border border-sky-200 rounded-xl p-2 mb-2">
+            <h3 class="text-[10.5px] font-bold uppercase text-sky-900 mb-1">
+              Inlet Suction State (Section 1)
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div id="field-p1">
+                <label for="inp-p1" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>P<sub>1</sub></i> (kPa)
+                </label>
+                <input type="number" step="any" id="inp-p1" value="100" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-t1">
+                <label for="inp-t1" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>T<sub>1</sub></i> (K)
+                </label>
+                <input type="number" step="any" id="inp-t1" value="300" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-h1" class="hidden">
+                <label for="inp-h1" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>h<sub>1</sub></i> (kJ/kg)
+                </label>
+                <input type="number" step="any" id="inp-h1" value="301.5" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-c1">
+                <label for="inp-c1" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>C<sub>1</sub></i> (m/s)
+                </label>
+                <input type="number" step="any" id="inp-c1" value="20" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-z1">
+                <label for="inp-z1" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>z<sub>1</sub></i> (m)
+                </label>
+                <input type="number" step="any" id="inp-z1" value="0" oninput="runAnalysis()" class="input-box" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Outlet Discharge State -->
+          <div class="bg-gradient-to-b from-white to-sky-50/90 border border-sky-200 rounded-xl p-2">
+            <h3 class="text-[10.5px] font-bold uppercase text-sky-900 mb-1">
+              Outlet Discharge State (Section 2)
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div id="field-p2">
+                <label for="inp-p2" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>P<sub>2</sub></i> (kPa)
+                </label>
+                <input type="number" step="any" id="inp-p2" value="600" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-t2" class="hidden">
+                <label for="inp-t2" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>T<sub>2</sub></i> (K)
+                </label>
+                <input type="number" step="any" id="inp-t2" value="535" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-h2" class="hidden">
+                <label for="inp-h2" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>h<sub>2</sub></i> (kJ/kg)
+                </label>
+                <input type="number" step="any" id="inp-h2" value="537.7" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-c2">
+                <label for="inp-c2" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>C<sub>2</sub></i> (m/s)
+                </label>
+                <input type="number" step="any" id="inp-c2" value="35" oninput="runAnalysis()" class="input-box" />
+              </div>
+
+              <div id="field-z2">
+                <label for="inp-z2" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                  <i>z<sub>2</sub></i> (m)
+                </label>
+                <input type="number" step="any" id="inp-z2" value="1" oninput="runAnalysis()" class="input-box" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Working Fluid Properties (Air Default) -->
+        <div class="border-t border-sky-200 pt-2">
+          <div class="flex items-center justify-between mb-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900">
+              3. Working Fluid Properties (Air)
+            </h2>
+            <button type="button" onclick="resetAirDefaults()" class="text-[11px] underline text-sky-700 hover:text-sky-950 cursor-pointer">
+              Standard Air
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="inp-cp" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                <i>c<sub>p</sub></i> (kJ/kg&middot;K)
+              </label>
+              <input type="number" step="any" id="inp-cp" value="1.005" oninput="runAnalysis()" class="input-box" />
+            </div>
+            <div>
+              <label for="inp-gamma" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                <i>&gamma;</i> (c<sub>p</sub>/c<sub>v</sub>)
+              </label>
+              <input type="number" step="any" id="inp-gamma" value="1.4" oninput="runAnalysis()" class="input-box" />
+            </div>
+            <div>
+              <label for="inp-r" class="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                <i>R</i> (kJ/kg&middot;K)
+              </label>
+              <input type="number" step="any" id="inp-r" value="0.287" oninput="runAnalysis()" class="input-box" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="pt-1 flex items-center gap-2">
+          <button type="button" onclick="runAnalysis()"
+            class="flex-1 px-4 py-1.5 rounded-full bg-gradient-to-r from-sky-100 to-sky-200 hover:from-sky-200 hover:to-sky-300 text-sky-950 border border-sky-300 text-xs font-bold shadow-xs transition cursor-pointer">
+            Run Analysis
+          </button>
+          <button type="button" onclick="resetSimulation()"
+            class="px-3.5 py-1.5 rounded-full bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 text-xs font-semibold transition cursor-pointer">
+            Reset
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN (7 cols): Compact Schematic Diagram + Primary Output + ML Error Analysis -->
+      <div class="lg:col-span-7 flex flex-col gap-3.5">
+
+        <!-- Compact Compressor Control Volume Schematic Diagram (Black & Red Theme, Unfilled Casing) -->
+        <section class="eng-card p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 border-b border-sky-100 pb-1.5">
+            <div>
+              <h2 class="serif-heading text-sm font-bold text-slate-900">
+                Air Compressor Control Volume Schematic
+              </h2>
+              <p class="text-[11px] text-slate-600">
+                Steady-flow open system boundary with inlet (1), discharge (2), shaft power, and heat transfer
+              </p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-red-50 text-red-700 border border-red-200">
+              Open Control Volume (SFEE)
+            </span>
+          </div>
+
+          <div class="w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5">
+            <svg id="compressor-svg" viewBox="0 0 820 270" class="w-full max-h-52 mx-auto block" role="img" aria-label="Live Air Compressor Control Volume Schematic">
+              <defs>
+                <marker id="arrowBlack" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827" />
+                </marker>
+                <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dc2626" />
+                </marker>
+                <linearGradient id="compressionHeatGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#f8fafc" stop-opacity="0.3" />
+                  <stop offset="55%" stop-color="#fee2e2" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#fecaca" stop-opacity="0.8" />
+                </linearGradient>
+              </defs>
+
+              <!-- Control Volume Dashed Boundary (Red) -->
+              <rect x="220" y="42" width="380" height="186" rx="14" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="7 5" />
+              <text x="234" y="59" font-size="10.5" font-weight="700" fill="#dc2626" letter-spacing="0.6">
+                CONTROL VOLUME BOUNDARY (CV)
+              </text>
+              <circle cx="585" cy="55" r="4" fill="#dc2626">
+                <animate attributeName="opacity" values="1;0.25;1" dur="1.1s" repeatCount="indefinite" />
+              </circle>
+              <text x="576" y="59" text-anchor="end" font-size="9.5" font-weight="700" fill="#dc2626">LIVE</text>
+
+              <!-- Shaft Work Input Arrow (Top — Black with Animated Energy Stream) -->
+              <line x1="410" y1="8" x2="410" y2="82" stroke="#111827" stroke-width="2.6" marker-end="url(#arrowBlack)" />
+              <line x1="410" y1="8" x2="410" y2="76" stroke="#dc2626" stroke-width="2.2" class="anim-work-stream" />
+              <rect x="422" y="8" width="186" height="24" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+              <text id="svg-wdot" x="515" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">
+                W&#775;cv,in = 374.32 kW
+              </text>
+
+              <!-- Inlet Flow Arrow & Live Streamlines (Section 1) -->
+              <line x1="30" y1="135" x2="268" y2="135" stroke="#111827" stroke-width="2.4" marker-end="url(#arrowBlack)" />
+              <line x1="32" y1="126" x2="266" y2="126" stroke="#374151" stroke-width="1.5" class="anim-flow-in" />
+              <line x1="32" y1="144" x2="266" y2="144" stroke="#374151" stroke-width="1.5" class="anim-flow-in" />
+
+              <!-- Moving Inlet Air Particles (Spaced out before compression) -->
+              <g fill="#111827">
+                <circle cy="135" r="3.2">
+                  <animate attributeName="cx" from="36" to="272" dur="1.4s" begin="0s" repeatCount="indefinite" />
+                </circle>
+                <circle cy="135" r="3.2">
+                  <animate attributeName="cx" from="36" to="272" dur="1.4s" begin="0.46s" repeatCount="indefinite" />
+                </circle>
+                <circle cy="135" r="3.2">
+                  <animate attributeName="cx" from="36" to="272" dur="1.4s" begin="0.93s" repeatCount="indefinite" />
+                </circle>
+              </g>
+
+              <!-- Section 1 Plane -->
+              <line x1="204" y1="95" x2="204" y2="175" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3" />
+              <circle cx="204" cy="83" r="10.5" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4" />
+              <text x="204" y="87" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">1</text>
+
+              <!-- Inlet Suction State Labels (Left) -->
+              <text x="16" y="58" font-size="12" font-weight="700" fill="#111827">INLET SUCTION (1)</text>
+              <text id="svg-p1" x="16" y="75" font-size="11.5" font-weight="600" fill="#1f2937">P1 = 100.0 kPa</text>
+              <text id="svg-t1" x="16" y="92" font-size="11.5" font-weight="600" fill="#1f2937">T1 = 300.0 K | h1 = 301.5 kJ/kg</text>
+              <text id="svg-c1" x="16" y="176" font-size="11.5" font-weight="600" fill="#1f2937">C1 = 20.0 m/s | z1 = 0.0 m</text>
+              <text id="svg-mdot" x="16" y="194" font-size="12" font-weight="700" fill="#dc2626">m&#775; = 1.500 kg/s</text>
+
+              <!-- Compressor Casing (Converging Trapezoid — Subtle Thermal Compression Tint + Black Outline) -->
+              <polygon points="275,82 545,102 545,168 275,188" fill="url(#compressionHeatGrad)" stroke="#111827" stroke-width="2.6" stroke-linejoin="round" />
+
+              <!-- Live Compressing Internal Streamlines & Particles inside Casing -->
+              <line x1="278" y1="104" x2="542" y2="116" stroke="#dc2626" stroke-width="1.4" class="anim-flow-out" />
+              <line x1="278" y1="166" x2="542" y2="154" stroke="#dc2626" stroke-width="1.4" class="anim-flow-out" />
+
+              <!-- Compressing Particles (Converging toward centerline & shifting Black -> Red) -->
+              <g>
+                <circle r="3.4">
+                  <animate attributeName="cx" values="280;410;540" dur="1.1s" begin="0s" repeatCount="indefinite" />
+                  <animate attributeName="cy" values="104;110;116" dur="1.1s" begin="0s" repeatCount="indefinite" />
+                  <animate attributeName="fill" values="#111827;#991b1b;#dc2626" dur="1.1s" begin="0s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3.4">
+                  <animate attributeName="cx" values="280;410;540" dur="1.1s" begin="0.36s" repeatCount="indefinite" />
+                  <animate attributeName="cy" values="166;160;154" dur="1.1s" begin="0.36s" repeatCount="indefinite" />
+                  <animate attributeName="fill" values="#111827;#991b1b;#dc2626" dur="1.1s" begin="0.36s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3.4">
+                  <animate attributeName="cx" values="280;410;540" dur="1.1s" begin="0.72s" repeatCount="indefinite" />
+                  <animate attributeName="cy" values="104;110;116" dur="1.1s" begin="0.72s" repeatCount="indefinite" />
+                  <animate attributeName="fill" values="#111827;#991b1b;#dc2626" dur="1.1s" begin="0.72s" repeatCount="indefinite" />
+                </circle>
+                <circle r="3.4">
+                  <animate attributeName="cx" values="280;410;540" dur="1.1s" begin="0.18s" repeatCount="indefinite" />
+                  <animate attributeName="cy" values="166;160;154" dur="1.1s" begin="0.18s" repeatCount="indefinite" />
+                  <animate attributeName="fill" values="#111827;#991b1b;#dc2626" dur="1.1s" begin="0.18s" repeatCount="indefinite" />
+                </circle>
+              </g>
+
+              <!-- Live Oscillating Rotor/Stator Stage Blades (Alternating Red & Black) -->
+              <line x1="305" y1="86" x2="305" y2="184" stroke="#dc2626" stroke-width="2" class="anim-rotor-blade" style="animation-delay: 0s;" />
+              <line x1="330" y1="88" x2="330" y2="182" stroke="#111827" stroke-width="1.6" stroke-dasharray="4 3" class="anim-rotor-blade" style="animation-delay: 0.15s;" />
+              <line x1="490" y1="99" x2="490" y2="171" stroke="#111827" stroke-width="1.6" stroke-dasharray="4 3" class="anim-rotor-blade" style="animation-delay: 0.3s;" />
+              <line x1="515" y1="101" x2="515" y2="169" stroke="#dc2626" stroke-width="2" class="anim-rotor-blade" style="animation-delay: 0.45s;" />
+
+              <!-- Compressor Center Label Box -->
+              <rect x="336" y="114" width="148" height="42" rx="8" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+              <text x="410" y="131" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">AIR COMPRESSOR</text>
+              <text id="svg-eta" x="410" y="148" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">&eta;c = 85.0% | rp = 6.00</text>
+
+              <!-- Outlet Flow Arrow & Compressed High-Density Streamlines (Section 2) -->
+              <line x1="548" y1="135" x2="795" y2="135" stroke="#111827" stroke-width="2.4" marker-end="url(#arrowBlack)" />
+              <line x1="550" y1="129" x2="788" y2="129" stroke="#dc2626" stroke-width="1.6" class="anim-flow-out" />
+              <line x1="550" y1="141" x2="788" y2="141" stroke="#dc2626" stroke-width="1.6" class="anim-flow-out" />
+
+              <!-- Compressed Dense Outlet Particles (Closer together & Red/Black) -->
+              <g>
+                <circle cy="135" r="3.4" fill="#dc2626">
+                  <animate attributeName="cx" from="552" to="788" dur="0.95s" begin="0s" repeatCount="indefinite" />
+                </circle>
+                <circle cy="135" r="3.4" fill="#111827">
+                  <animate attributeName="cx" from="552" to="788" dur="0.95s" begin="0.23s" repeatCount="indefinite" />
+                </circle>
+                <circle cy="135" r="3.4" fill="#dc2626">
+                  <animate attributeName="cx" from="552" to="788" dur="0.95s" begin="0.47s" repeatCount="indefinite" />
+                </circle>
+                <circle cy="135" r="3.4" fill="#111827">
+                  <animate attributeName="cx" from="552" to="788" dur="0.95s" begin="0.71s" repeatCount="indefinite" />
+                </circle>
+              </g>
+
+              <!-- Section 2 Plane -->
+              <line x1="616" y1="98" x2="616" y2="172" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3" />
+              <circle cx="616" cy="86" r="10.5" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4" />
+              <text x="616" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">2</text>
+
+              <!-- Outlet Discharge State Labels (Right) -->
+              <text x="636" y="58" font-size="12" font-weight="700" fill="#111827">OUTLET DISCHARGE (2)</text>
+              <text id="svg-p2" x="636" y="75" font-size="11.5" font-weight="600" fill="#1f2937">P2 = 600.0 kPa</text>
+              <text id="svg-t2" x="636" y="92" font-size="11.5" font-weight="600" fill="#1f2937">T2 = 535.9 K | h2 = 538.6 kJ/kg</text>
+              <text id="svg-c2" x="636" y="176" font-size="11.5" font-weight="600" fill="#1f2937">C2 = 35.0 m/s | z2 = 1.0 m</text>
+
+              <!-- Heat Transfer Arrow (Bottom — Red with Animated Thermal Flux) -->
+              <line id="svg-heat-line" x1="410" y1="178" x2="410" y2="256" stroke="#dc2626" stroke-width="2.5" marker-end="url(#arrowRed)" />
+              <line id="svg-heat-pulse" x1="410" y1="178" x2="410" y2="250" stroke="#111827" stroke-width="2" class="anim-heat-stream" />
+              <rect x="422" y="236" width="186" height="24" rx="12" fill="#ffffff" stroke="#dc2626" stroke-width="1.5" />
+              <text id="svg-qdot" x="515" y="252" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">
+                Q&#775;cv = -18.00 kW
+              </text>
+            </svg>
+          </div>
+        </section>
+
+        <!-- Bottom Row: Compact Primary Solved Output & SFEE vs ML Error Analysis Side by Side -->
+        <div id="output-results-container" class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
+
+          <!-- Primary Solved Output Card -->
+          <div class="eng-card p-3 border-t-4 border-t-sky-300 flex flex-col justify-between h-full">
+            <div class="flex items-center justify-between mb-2">
+              <span id="badge-mode" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-100 text-sky-900 border border-sky-200">
+                Forward Mode Analysis
+              </span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Primary Output
+              </span>
+            </div>
+
+            <div class="flex-1 flex flex-col justify-center bg-gradient-to-b from-white to-sky-50 border border-sky-200 rounded-xl p-2.5 text-center">
+              <div id="primary-result-val" class="text-2xl sm:text-3xl font-extrabold text-sky-950 tracking-tight">
+                374.32 kW
+              </div>
+              <div id="primary-result-secondary" class="text-[11px] font-semibold text-slate-600 mt-1">
+                Specific Shaft Work w = 249.55 kJ/kg
+              </div>
+              <div class="border-t border-sky-200 mt-2 pt-1.5">
+                <div id="ml-primary-val" class="text-[11px] font-bold text-sky-900">
+                  Physics-Guided Ridge ML: 374.32 kW
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SFEE vs ML Error Analysis Card -->
+          <div class="eng-card p-3 border-t-4 border-t-sky-300 flex flex-col justify-between h-full">
+            <div class="flex items-center justify-between gap-2 border-b border-sky-100 pb-1.5 mb-1.5">
+              <h3 class="serif-heading text-xs font-bold uppercase tracking-wide text-slate-900">
+                SFEE vs ML Error Analysis
+              </h3>
+              <span id="ml-error-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                &le; 0.00001% Target Met
+              </span>
+            </div>
+
+            <div class="space-y-1 text-[11px]">
+              <div class="flex items-center justify-between border-b border-sky-100 pb-1">
+                <span class="font-semibold text-slate-700">Analytical SFEE (<i>W&#775;<sub>cv,SFEE</sub></i>):</span>
+                <span id="ml-sfee-work" class="font-bold text-slate-950">374.320344 kW</span>
+              </div>
+              <div class="flex items-center justify-between border-b border-sky-100 pb-1">
+                <span class="font-semibold text-slate-700">Physics-Guided Ridge (<i>W&#775;<sub>cv,ML</sub></i>):</span>
+                <span id="ml-pred-work" class="font-bold text-sky-950">374.320344 kW</span>
+              </div>
+              <div class="flex items-center justify-between border-b border-sky-100 pb-1">
+                <span class="font-semibold text-slate-700">Absolute Error |&Delta;<i>W&#775;<sub>cv</sub></i>|:</span>
+                <span id="ml-abs-err" class="font-bold text-slate-950">1.4097e-8 kW</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-slate-700">Point Relative Error (%):</span>
+                <span id="ml-rel-err" class="font-bold text-sky-800">0.00000000%</span>
+              </div>
+            </div>
+
+            <p class="text-[10px] italic text-slate-500 mt-1.5 pt-1 border-t border-sky-100 leading-snug">
+              Trained on 5,000 SFEE compressor runs (R&sup2; = 1.000000, RMSE = 2.94&times;10<sup>-7</sup> kW).
+            </p>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- About & Operating Parameter Ranges Section -->
+    <section class="eng-card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 pb-3 mb-4">
+        <div>
+          <h2 class="serif-heading text-lg font-bold text-slate-900">
+            About &amp; Operating Parameter Ranges
+          </h2>
+          <p class="text-xs text-slate-600 mt-0.5">
+            Thermodynamic open-system Steady Flow Energy Equation (SFEE) solver coupled with a Physics-Guided Ridge Regression surrogate trained across 5,000 compressor operating states.
+          </p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-900 border border-sky-200">
+          Dataset Envelope: 5,000 Runs
+        </span>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-sky-200">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-gradient-to-r from-sky-100 to-sky-200 text-sky-950 font-bold uppercase tracking-wider text-[11px]">
+              <th class="py-2.5 px-3 border-b border-sky-200">Parameter</th>
+              <th class="py-2.5 px-3 border-b border-sky-200">Symbol</th>
+              <th class="py-2.5 px-3 border-b border-sky-200">Unit</th>
+              <th class="py-2.5 px-3 border-b border-sky-200">Minimum</th>
+              <th class="py-2.5 px-3 border-b border-sky-200">Maximum</th>
+              <th class="py-2.5 px-3 border-b border-sky-200">Physical Constraint / Role</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-sky-100 bg-white">
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Mass Flow Rate</td>
+              <td class="py-2 px-3 font-mono text-sky-900">m&#775;</td>
+              <td class="py-2 px-3 text-slate-600">kg/s</td>
+              <td class="py-2 px-3 font-semibold">0.10</td>
+              <td class="py-2 px-3 font-semibold">15.00</td>
+              <td class="py-2 px-3 text-slate-600">Must be strictly positive (&gt; 0)</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Inlet Suction Pressure</td>
+              <td class="py-2 px-3 font-mono text-sky-900">P<sub>1</sub></td>
+              <td class="py-2 px-3 text-slate-600">kPa</td>
+              <td class="py-2 px-3 font-semibold">80.0</td>
+              <td class="py-2 px-3 font-semibold">300.0</td>
+              <td class="py-2 px-3 text-slate-600">Sub-atmospheric to boosted suction (&gt; 0)</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Outlet Discharge Pressure</td>
+              <td class="py-2 px-3 font-mono text-sky-900">P<sub>2</sub></td>
+              <td class="py-2 px-3 text-slate-600">kPa</td>
+              <td class="py-2 px-3 font-semibold">135.0</td>
+              <td class="py-2 px-3 font-semibold">3,600.0</td>
+              <td class="py-2 px-3 text-slate-600">Compressor discharge pressure (P<sub>2</sub> &gt; P<sub>1</sub>)</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Pressure Ratio</td>
+              <td class="py-2 px-3 font-mono text-sky-900">r<sub>p</sub> = P<sub>2</sub>/P<sub>1</sub></td>
+              <td class="py-2 px-3 text-slate-600">&mdash;</td>
+              <td class="py-2 px-3 font-semibold">1.50</td>
+              <td class="py-2 px-3 font-semibold">12.00</td>
+              <td class="py-2 px-3 text-slate-600">Single-stage to multi-stage compression</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Inlet Temperature</td>
+              <td class="py-2 px-3 font-mono text-sky-900">T<sub>1</sub></td>
+              <td class="py-2 px-3 text-slate-600">K</td>
+              <td class="py-2 px-3 font-semibold">275.0</td>
+              <td class="py-2 px-3 font-semibold">350.0</td>
+              <td class="py-2 px-3 text-slate-600">Absolute temperature (&gt; 0 K)</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Isentropic Efficiency</td>
+              <td class="py-2 px-3 font-mono text-sky-900">&eta;<sub>c</sub></td>
+              <td class="py-2 px-3 text-slate-600">%</td>
+              <td class="py-2 px-3 font-semibold">65.0%</td>
+              <td class="py-2 px-3 font-semibold">95.0%</td>
+              <td class="py-2 px-3 text-slate-600">0 &lt; &eta;<sub>c</sub> &le; 100% (100% = ideal isentropic)</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Inlet / Outlet Velocity</td>
+              <td class="py-2 px-3 font-mono text-sky-900">C<sub>1</sub>, C<sub>2</sub></td>
+              <td class="py-2 px-3 text-slate-600">m/s</td>
+              <td class="py-2 px-3 font-semibold">5.0</td>
+              <td class="py-2 px-3 font-semibold">120.0</td>
+              <td class="py-2 px-3 text-slate-600">Governs specific kinetic energy change &Delta;ke</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Elevation Change</td>
+              <td class="py-2 px-3 font-mono text-sky-900">&Delta;z = z<sub>2</sub> &minus; z<sub>1</sub></td>
+              <td class="py-2 px-3 text-slate-600">m</td>
+              <td class="py-2 px-3 font-semibold">&minus;5.0</td>
+              <td class="py-2 px-3 font-semibold">+10.0</td>
+              <td class="py-2 px-3 text-slate-600">Governs specific potential energy change &Delta;pe</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Boundary Heat Transfer</td>
+              <td class="py-2 px-3 font-mono text-sky-900">Q&#775;<sub>cv</sub></td>
+              <td class="py-2 px-3 text-slate-600">kW</td>
+              <td class="py-2 px-3 font-semibold">&minus;120.0</td>
+              <td class="py-2 px-3 font-semibold">0.0</td>
+              <td class="py-2 px-3 text-slate-600">Negative for casing heat loss; 0 for adiabatic</td>
+            </tr>
+            <tr class="hover:bg-sky-50/70">
+              <td class="py-2 px-3 font-semibold text-slate-900">Shaft Power Input</td>
+              <td class="py-2 px-3 font-mono text-sky-900">|W&#775;<sub>cv</sub>|</td>
+              <td class="py-2 px-3 text-slate-600">kW</td>
+              <td class="py-2 px-3 font-semibold">28.5</td>
+              <td class="py-2 px-3 font-semibold">7,705.3</td>
+              <td class="py-2 px-3 text-slate-600">Solved shaft power required to drive compressor</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Clean Footer -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
+    Steady Flow Energy Equation (SFEE) &amp; Physics-Guided Ridge Regression Air Compressor Simulator
+  </footer>
+
+  <!-- Simulation & ML Surrogate Script -->
+  <script>
+    const G_ACCEL = 9.81; // m/s^2
+
+    // Trained Physics-Guided Ridge Regressor weights from compressor_sfee_ml_dataset_5000.csv
+    const RIDGE_MODEL = {
+      w_isentropic_eff: 0.9999999999982542,
+      w_ke: 0.9999999998265503,
+      w_pe: 0.9999999955807845,
+      w_heat: 0.999999999519681,
+      intercept: 2.3535903892479837e-8,
+      test_r2: 1.000000,
+      test_rmse: 2.936865e-7,
+      test_mae: 2.554666e-7,
+      test_rel_err_pct: 3.070141e-8
+    };
+
+    let currentMode = 'forward';
+    let currentSolveFor = 'work_isentropic';
+    let lastResults = null;
+
+    const FORWARD_OPTIONS = [
+      { value: 'work_isentropic', label: 'Shaft Power Input (Ẇ_cv) via P₂ & Efficiency η_c' },
+      { value: 'work_temp', label: 'Shaft Power Input (Ẇ_cv) via Outlet Temp T₂' },
+      { value: 'work_enthalpy', label: 'Shaft Power Input (Ẇ_cv) via Direct Enthalpies h₁, h₂' }
+    ];
+
+    const INVERSE_OPTIONS = [
+      { value: 'inv_t2', label: 'Outlet Temperature (T₂) from Known Shaft Power' },
+      { value: 'inv_eta', label: 'Isentropic Efficiency (η_c) from Known Shaft Power' },
+      { value: 'inv_mdot', label: 'Mass Flow Rate (ṁ) from Known Shaft Power' },
+      { value: 'inv_qdot', label: 'Heat Transfer Rate (Q̇_cv) from Known Shaft Power' }
+    ];
+
+    function populateSolveDropdown() {
+      const select = document.getElementById('solve-for');
+      const options = currentMode === 'forward' ? FORWARD_OPTIONS : INVERSE_OPTIONS;
+      select.innerHTML = '';
+      options.forEach(opt => {
+        const el = document.createElement('option');
+        el.value = opt.value;
+        el.textContent = opt.label;
+        select.appendChild(el);
+      });
+      currentSolveFor = options[0].value;
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const btnFwd = document.getElementById('btn-mode-forward');
+      const btnInv = document.getElementById('btn-mode-inverse');
+
+      if (mode === 'forward') {
+        btnFwd.className = 'px-3 py-1.5 text-xs font-semibold rounded-full bg-gradient-to-r from-sky-100 to-sky-200 text-sky-950 border border-sky-300 shadow-xs transition cursor-pointer';
+        btnInv.className = 'px-3 py-1.5 text-xs font-semibold rounded-full bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition cursor-pointer';
+      } else {
+        btnInv.className = 'px-3 py-1.5 text-xs font-semibold rounded-full bg-gradient-to-r from-sky-100 to-sky-200 text-sky-950 border border-sky-300 shadow-xs transition cursor-pointer';
+        btnFwd.className = 'px-3 py-1.5 text-xs font-semibold rounded-full bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition cursor-pointer';
+      }
+
+      populateSolveDropdown();
+      updateInputVisibility();
+      runAnalysis();
+    }
+
+    function onSolveForChange() {
+      currentSolveFor = document.getElementById('solve-for').value;
+      updateInputVisibility();
+      runAnalysis();
+    }
+
+    function updateInputVisibility() {
+      const target = currentSolveFor;
+      const allFields = [
+        'field-mdot', 'field-eta', 'field-p1', 'field-t1', 'field-h1',
+        'field-p2', 'field-t2', 'field-h2', 'field-qdot', 'field-wdot'
+      ];
+      allFields.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('hidden');
+      });
+
+      const hide = (id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      };
+
+      if (target === 'work_isentropic') {
+        hide('field-h1');
+        hide('field-t2');
+        hide('field-h2');
+        hide('field-wdot');
+      } else if (target === 'work_temp') {
+        hide('field-eta');
+        hide('field-h1');
+        hide('field-h2');
+        hide('field-wdot');
+      } else if (target === 'work_enthalpy') {
+        hide('field-eta');
+        hide('field-t1');
+        hide('field-t2');
+        hide('field-wdot');
+      } else if (target === 'inv_t2') {
+        hide('field-eta');
+        hide('field-h1');
+        hide('field-t2');
+        hide('field-h2');
+      } else if (target === 'inv_eta') {
+        hide('field-eta');
+        hide('field-h1');
+        hide('field-t2');
+        hide('field-h2');
+      } else if (target === 'inv_mdot') {
+        hide('field-mdot');
+        hide('field-h1');
+        hide('field-t2');
+        hide('field-h2');
+      } else if (target === 'inv_qdot') {
+        hide('field-qdot');
+        hide('field-h1');
+        hide('field-t2');
+        hide('field-h2');
+      }
+    }
+
+    function resetAirDefaults() {
+      document.getElementById('inp-cp').value = 1.005;
+      document.getElementById('inp-gamma').value = 1.4;
+      document.getElementById('inp-r').value = 0.287;
+      runAnalysis();
+    }
+
+    function resetSimulation() {
+      document.getElementById('inp-mdot').value = 1.5;
+      document.getElementById('inp-eta').value = 85;
+      document.getElementById('inp-p1').value = 100;
+      document.getElementById('inp-t1').value = 300;
+      document.getElementById('inp-h1').value = 301.5;
+      document.getElementById('inp-c1').value = 20;
+      document.getElementById('inp-z1').value = 0;
+      document.getElementById('inp-p2').value = 600;
+      document.getElementById('inp-t2').value = 535;
+      document.getElementById('inp-h2').value = 537.7;
+      document.getElementById('inp-c2').value = 35;
+      document.getElementById('inp-z2').value = 1;
+      document.getElementById('inp-qdot').value = -18;
+      document.getElementById('inp-wdot').value = 373;
+      resetAirDefaults();
+      setMode('forward');
+    }
+
+    function showError(message) {
+      const box = document.getElementById('error-box');
+      document.getElementById('error-msg').textContent = message;
+      box.classList.remove('hidden');
+    }
+
+    function clearError() {
+      document.getElementById('error-box').classList.add('hidden');
+    }
+
+    function predictRidgeWork(mdot, t1, rp, etaFrac, c1, c2, dz, qdot, cp, gamma) {
+      const exp = (gamma - 1.0) / gamma;
+      const x1 = mdot * cp * t1 * (Math.pow(rp, exp) - 1.0) / etaFrac;
+      const x2 = mdot * ((c2 * c2 - c1 * c1) / 2000.0);
+      const x3 = mdot * ((G_ACCEL * dz) / 1000.0);
+      const x4 = -qdot;
+      return (
+        RIDGE_MODEL.w_isentropic_eff * x1 +
+        RIDGE_MODEL.w_ke * x2 +
+        RIDGE_MODEL.w_pe * x3 +
+        RIDGE_MODEL.w_heat * x4 +
+        RIDGE_MODEL.intercept
+      );
+    }
+
+    function runAnalysis() {
+      clearError();
+
+      const mdot_in = parseFloat(document.getElementById('inp-mdot').value);
+      const eta_pct_in = parseFloat(document.getElementById('inp-eta').value);
+      const p1 = parseFloat(document.getElementById('inp-p1').value);
+      const t1_in = parseFloat(document.getElementById('inp-t1').value);
+      const h1_in = parseFloat(document.getElementById('inp-h1').value);
+      const c1 = parseFloat(document.getElementById('inp-c1').value);
+      const z1 = parseFloat(document.getElementById('inp-z1').value);
+
+      const p2 = parseFloat(document.getElementById('inp-p2').value);
+      const t2_in = parseFloat(document.getElementById('inp-t2').value);
+      const h2_in = parseFloat(document.getElementById('inp-h2').value);
+      const c2 = parseFloat(document.getElementById('inp-c2').value);
+      const z2 = parseFloat(document.getElementById('inp-z2').value);
+
+      const qdot_in = parseFloat(document.getElementById('inp-qdot').value);
+      const wdot_mag_in = parseFloat(document.getElementById('inp-wdot').value);
+
+      const cp = parseFloat(document.getElementById('inp-cp').value);
+      const gamma = parseFloat(document.getElementById('inp-gamma').value);
+      const R_gas = parseFloat(document.getElementById('inp-r').value);
+
+      if ([p1, p2, c1, c2, z1, z2, cp, gamma, R_gas].some(v => isNaN(v))) {
+        showError('Please enter valid numeric values in all visible fields.');
+        return;
+      }
+      if (p1 <= 0 || p2 <= 0) {
+        showError('Pressures P₁ and P₂ must be strictly positive (> 0 kPa).');
+        return;
+      }
+      if (cp <= 0 || gamma <= 1 || R_gas <= 0) {
+        showError('Specific heat c_p > 0, adiabatic index γ > 1, and gas constant R > 0 are required.');
+        return;
+      }
+
+      const dke = (c2 * c2 - c1 * c1) / 2000.0; // kJ/kg
+      const dpe = (G_ACCEL * (z2 - z1)) / 1000.0; // kJ/kg
+      const rp = p2 / p1;
+      const exp = (gamma - 1.0) / gamma;
+
+      let mdot = mdot_in;
+      let eta_pct = eta_pct_in;
+      let t1 = t1_in;
+      let t2 = t2_in;
+      let t2s = 0;
+      let h1 = 0;
+      let h2 = 0;
+      let dh = 0;
+      let qdot = qdot_in;
+      let wdot_in = 0;
+      let primaryValText = '';
+      let primarySecText = '';
+
+      if (currentSolveFor === 'work_isentropic') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(t1) || t1 <= 0) return showError('Inlet temperature T₁ must be greater than 0 K.');
+        if (isNaN(eta_pct) || eta_pct <= 0 || eta_pct > 100) return showError('Isentropic efficiency η_c must be between 0% and 100%.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv (use 0 for adiabatic).');
+
+        t2s = t1 * Math.pow(rp, exp);
+        t2 = t1 + (t2s - t1) / (eta_pct / 100.0);
+        h1 = cp * t1;
+        h2 = cp * t2;
+        dh = h2 - h1;
+        wdot_in = mdot * (dh + dke + dpe) - qdot;
+
+        primaryValText = `${wdot_in.toFixed(2)} kW`;
+        primarySecText = `Specific Shaft Work w = ${(wdot_in / mdot).toFixed(2)} kJ/kg`;
+      } else if (currentSolveFor === 'work_temp') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(t1) || t1 <= 0 || isNaN(t2) || t2 <= 0) return showError('Temperatures T₁ and T₂ must be > 0 K.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv.');
+
+        t2s = t1 * Math.pow(rp, exp);
+        eta_pct = t2 > t1 ? ((t2s - t1) / (t2 - t1)) * 100.0 : 100.0;
+        h1 = cp * t1;
+        h2 = cp * t2;
+        dh = h2 - h1;
+        wdot_in = mdot * (dh + dke + dpe) - qdot;
+
+        primaryValText = `${wdot_in.toFixed(2)} kW`;
+        primarySecText = `Specific Shaft Work w = ${(wdot_in / mdot).toFixed(2)} kJ/kg`;
+      } else if (currentSolveFor === 'work_enthalpy') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(h1_in) || isNaN(h2_in)) return showError('Enter valid specific enthalpies h₁ and h₂.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv.');
+
+        h1 = h1_in;
+        h2 = h2_in;
+        t1 = h1 / cp;
+        t2 = h2 / cp;
+        t2s = t1 * Math.pow(rp, exp);
+        eta_pct = t2 > t1 ? ((t2s - t1) / (t2 - t1)) * 100.0 : 100.0;
+        dh = h2 - h1;
+        wdot_in = mdot * (dh + dke + dpe) - qdot;
+
+        primaryValText = `${wdot_in.toFixed(2)} kW`;
+        primarySecText = `Specific Shaft Work w = ${(wdot_in / mdot).toFixed(2)} kJ/kg`;
+      } else if (currentSolveFor === 'inv_t2') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(t1) || t1 <= 0) return showError('Inlet temperature T₁ must be > 0 K.');
+        if (isNaN(wdot_mag_in) || wdot_mag_in <= 0) return showError('Known shaft power input |Ẇ_cv| must be > 0 kW.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv.');
+
+        wdot_in = wdot_mag_in;
+        dh = (wdot_in + qdot) / mdot - dke - dpe;
+        h1 = cp * t1;
+        h2 = h1 + dh;
+        t2 = h2 / cp;
+        if (t2 <= 0) return showError('Calculated T₂ is non-positive; check power and heat inputs.');
+        t2s = t1 * Math.pow(rp, exp);
+        eta_pct = t2 > t1 ? ((t2s - t1) / (t2 - t1)) * 100.0 : 100.0;
+
+        primaryValText = `${t2.toFixed(2)} K`;
+        primarySecText = `Outlet Enthalpy h₂ = ${h2.toFixed(2)} kJ/kg (ΔT = +${(t2 - t1).toFixed(2)} K)`;
+      } else if (currentSolveFor === 'inv_eta') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(t1) || t1 <= 0) return showError('Inlet temperature T₁ must be > 0 K.');
+        if (isNaN(wdot_mag_in) || wdot_mag_in <= 0) return showError('Known shaft power input |Ẇ_cv| must be > 0 kW.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv.');
+        if (rp <= 1) return showError('Pressure ratio P₂/P₁ must be > 1 to compute compressor efficiency.');
+
+        wdot_in = wdot_mag_in;
+        dh = (wdot_in + qdot) / mdot - dke - dpe;
+        h1 = cp * t1;
+        h2 = h1 + dh;
+        t2 = h2 / cp;
+        t2s = t1 * Math.pow(rp, exp);
+        if (t2 <= t1) return showError('Insufficient shaft power for compression; T₂ ≤ T₁.');
+        eta_pct = ((t2s - t1) / (t2 - t1)) * 100.0;
+
+        primaryValText = `${eta_pct.toFixed(2)} %`;
+        primarySecText = `Actual T₂ = ${t2.toFixed(2)} K vs. Isentropic T₂s = ${t2s.toFixed(2)} K`;
+      } else if (currentSolveFor === 'inv_mdot') {
+        if (isNaN(t1) || t1 <= 0) return showError('Inlet temperature T₁ must be > 0 K.');
+        if (isNaN(eta_pct) || eta_pct <= 0 || eta_pct > 100) return showError('Isentropic efficiency η_c must be between 0% and 100%.');
+        if (isNaN(wdot_mag_in) || wdot_mag_in <= 0) return showError('Known shaft power input |Ẇ_cv| must be > 0 kW.');
+        if (isNaN(qdot)) return showError('Enter a valid heat transfer rate Q̇_cv.');
+
+        wdot_in = wdot_mag_in;
+        t2s = t1 * Math.pow(rp, exp);
+        t2 = t1 + (t2s - t1) / (eta_pct / 100.0);
+        h1 = cp * t1;
+        h2 = cp * t2;
+        dh = h2 - h1;
+        const denom = dh + dke + dpe;
+        if (denom <= 0) return showError('Specific energy rise (Δh + Δke + Δpe) must be positive.');
+        mdot = (wdot_in + qdot) / denom;
+        if (mdot <= 0) return showError('Calculated mass flow rate ṁ ≤ 0; check Ẇ_cv and Q̇_cv.');
+
+        primaryValText = `${mdot.toFixed(4)} kg/s`;
+        primarySecText = `Specific Energy Rise = ${denom.toFixed(2)} kJ/kg`;
+      } else if (currentSolveFor === 'inv_qdot') {
+        if (isNaN(mdot) || mdot <= 0) return showError('Mass flow rate ṁ must be greater than 0 kg/s.');
+        if (isNaN(t1) || t1 <= 0) return showError('Inlet temperature T₁ must be > 0 K.');
+        if (isNaN(eta_pct) || eta_pct <= 0 || eta_pct > 100) return showError('Isentropic efficiency η_c must be between 0% and 100%.');
+        if (isNaN(wdot_mag_in) || wdot_mag_in <= 0) return showError('Known shaft power input |Ẇ_cv| must be > 0 kW.');
+
+        wdot_in = wdot_mag_in;
+        t2s = t1 * Math.pow(rp, exp);
+        t2 = t1 + (t2s - t1) / (eta_pct / 100.0);
+        h1 = cp * t1;
+        h2 = cp * t2;
+        dh = h2 - h1;
+        qdot = mdot * (dh + dke + dpe) - wdot_in;
+
+        primaryValText = `${qdot.toFixed(2)} kW`;
+        primarySecText = qdot < 0 ? 'Heat Rejected from Casing to Surroundings' : (qdot > 0 ? 'Heat Added into Control Volume' : 'Adiabatic Operation');
+      }
+
+      // Compute ML Surrogate Prediction & Point Error
+      const eta_safe = Math.max(eta_pct, 1e-6) / 100.0;
+      const wdot_ml = predictRidgeWork(mdot, t1, rp, eta_safe, c1, c2, z2 - z1, qdot, cp, gamma);
+      const abs_err = Math.abs(wdot_in - wdot_ml);
+      const rel_err_pct = Math.abs(wdot_in) > 1e-9 ? (abs_err / Math.abs(wdot_in)) * 100.0 : 0.0;
+
+      // Update Primary Result Card
+      document.getElementById('badge-mode').textContent =
+        currentMode === 'forward' ? 'Forward Mode Analysis' : 'Inverse Mode Analysis';
+      document.getElementById('primary-result-val').textContent = primaryValText;
+      document.getElementById('primary-result-secondary').textContent = primarySecText;
+      document.getElementById('ml-primary-val').textContent = `Physics-Guided Ridge ML: ${wdot_ml.toFixed(2)} kW`;
+
+      // Update ML Error Analysis Card
+      document.getElementById('ml-sfee-work').textContent = `${wdot_in.toFixed(6)} kW`;
+      document.getElementById('ml-pred-work').textContent = `${wdot_ml.toFixed(6)} kW`;
+      document.getElementById('ml-abs-err').textContent = `${abs_err.toExponential(4)} kW`;
+      document.getElementById('ml-rel-err').textContent = `${rel_err_pct.toFixed(8)}%`;
+
+      const errBadge = document.getElementById('ml-error-badge');
+      if (rel_err_pct <= 0.00001) {
+        errBadge.innerHTML = '&le; 0.00001% Target Met';
+        errBadge.className = 'px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      } else {
+        errBadge.textContent = `${rel_err_pct.toExponential(2)}% Deviation`;
+        errBadge.className = 'px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
+      }
+
+      // Update SVG Schematic Readouts
+      document.getElementById('svg-p1').textContent = `P1 = ${p1.toFixed(1)} kPa`;
+      document.getElementById('svg-t1').textContent = `T1 = ${t1.toFixed(1)} K | h1 = ${h1.toFixed(1)} kJ/kg`;
+      document.getElementById('svg-c1').textContent = `C1 = ${c1.toFixed(1)} m/s | z1 = ${z1.toFixed(1)} m`;
+      document.getElementById('svg-mdot').textContent = `ṁ = ${mdot.toFixed(3)} kg/s`;
+
+      document.getElementById('svg-eta').textContent = `ηc = ${eta_pct.toFixed(1)}% | rp = ${rp.toFixed(2)}`;
+      document.getElementById('svg-p2').textContent = `P2 = ${p2.toFixed(1)} kPa`;
+      document.getElementById('svg-t2').textContent = `T2 = ${t2.toFixed(1)} K | h2 = ${h2.toFixed(1)} kJ/kg`;
+      document.getElementById('svg-c2').textContent = `C2 = ${c2.toFixed(1)} m/s | z2 = ${z2.toFixed(1)} m`;
+      document.getElementById('svg-wdot').textContent = `Ẇcv,in = ${wdot_in.toFixed(2)} kW`;
+      document.getElementById('svg-qdot').textContent = `Q̇cv = ${qdot.toFixed(2)} kW`;
+
+      // Dynamically adjust live animation speed based on flow rate, velocity, and shaft power
+      const svgEl = document.getElementById('compressor-svg');
+      if (svgEl) {
+        const flowInDur = Math.max(0.35, Math.min(2.2, 22 / Math.max(c1, 5))).toFixed(2) + 's';
+        const flowOutDur = Math.max(0.25, Math.min(1.6, 22 / Math.max(c2, 5))).toFixed(2) + 's';
+        const rotorDur = Math.max(0.22, Math.min(1.1, 1.2 / Math.max(mdot, 0.3))).toFixed(2) + 's';
+        const workDur = Math.max(0.25, Math.min(1.3, 260 / Math.max(Math.abs(wdot_in), 50))).toFixed(2) + 's';
+        svgEl.style.setProperty('--flow-in-dur', flowInDur);
+        svgEl.style.setProperty('--flow-out-dur', flowOutDur);
+        svgEl.style.setProperty('--rotor-dur', rotorDur);
+        svgEl.style.setProperty('--work-dur', workDur);
+
+        const heatPulse = document.getElementById('svg-heat-pulse');
+        if (heatPulse) {
+          heatPulse.style.opacity = Math.abs(qdot) < 1e-6 ? '0' : '1';
+        }
+      }
+
+      lastResults = {
+        mode: currentMode,
+        solveFor: currentSolveFor,
+        mdot, eta_pct, p1, t1, h1, c1, z1,
+        p2, t2, t2s, h2, c2, z2,
+        rp, dh, dke, dpe, qdot, wdot_in,
+        wdot_ml, abs_err, rel_err_pct,
+        cp, gamma, R_gas,
+        primaryValText, primarySecText
+      };
+    }
+
+    function buildGeneratedQuestion(d) {
+      const commonFluid = `Assume air behaves as an ideal gas with cp = ${d.cp} kJ/(kg·K), gamma = ${d.gamma}, and g = 9.81 m/s².`;
+      const commonFlow = `Air enters a steady-flow compressor at P1 = ${d.p1.toFixed(2)} kPa, T1 = ${d.t1.toFixed(2)} K, velocity C1 = ${d.c1.toFixed(2)} m/s, and elevation z1 = ${d.z1.toFixed(2)} m, and discharges at P2 = ${d.p2.toFixed(2)} kPa, velocity C2 = ${d.c2.toFixed(2)} m/s, and elevation z2 = ${d.z2.toFixed(2)} m.`;
+
+      if (d.solveFor === 'work_isentropic') {
+        return `${commonFlow} The mass flow rate is m_dot = ${d.mdot.toFixed(3)} kg/s, the compressor isentropic efficiency is eta_c = ${d.eta_pct.toFixed(2)}%, and boundary heat transfer is Q_cv = ${d.qdot.toFixed(2)} kW. Using the Steady Flow Energy Equation (SFEE), determine the actual discharge temperature T2 and the required shaft power input W_cv,in. ${commonFluid}`;
+      } else if (d.solveFor === 'work_temp') {
+        return `${commonFlow} The measured discharge temperature is T2 = ${d.t2.toFixed(2)} K at a mass flow rate of m_dot = ${d.mdot.toFixed(3)} kg/s, while heat transfer across the casing is Q_cv = ${d.qdot.toFixed(2)} kW. Applying the Steady Flow Energy Equation (SFEE), calculate the required compressor shaft power input W_cv,in. ${commonFluid}`;
+      } else if (d.solveFor === 'work_enthalpy') {
+        return `Air flows steadily through a compressor at m_dot = ${d.mdot.toFixed(3)} kg/s with inlet specific enthalpy h1 = ${d.h1.toFixed(2)} kJ/kg (C1 = ${d.c1.toFixed(2)} m/s, z1 = ${d.z1.toFixed(2)} m) and outlet specific enthalpy h2 = ${d.h2.toFixed(2)} kJ/kg (C2 = ${d.c2.toFixed(2)} m/s, z2 = ${d.z2.toFixed(2)} m). If heat transfer is Q_cv = ${d.qdot.toFixed(2)} kW, determine the shaft power input W_cv,in.`;
+      } else if (d.solveFor === 'inv_t2') {
+        return `${commonFlow} The compressor is driven by a shaft power input of |W_cv| = ${d.wdot_in.toFixed(2)} kW at a mass flow rate of m_dot = ${d.mdot.toFixed(3)} kg/s, with boundary heat transfer Q_cv = ${d.qdot.toFixed(2)} kW. Using the SFEE, determine the outlet air temperature T2 and specific enthalpy h2. ${commonFluid}`;
+      } else if (d.solveFor === 'inv_eta') {
+        return `${commonFlow} Given a mass flow rate of m_dot = ${d.mdot.toFixed(3)} kg/s, shaft power input |W_cv| = ${d.wdot_in.toFixed(2)} kW, and casing heat transfer Q_cv = ${d.qdot.toFixed(2)} kW, determine the actual outlet temperature T2 and the isentropic efficiency eta_c of the compressor. ${commonFluid}`;
+      } else if (d.solveFor === 'inv_mdot') {
+        return `${commonFlow} Operating with an isentropic efficiency of eta_c = ${d.eta_pct.toFixed(2)}%, shaft power input |W_cv| = ${d.wdot_in.toFixed(2)} kW, and heat transfer Q_cv = ${d.qdot.toFixed(2)} kW, determine the steady mass flow rate m_dot through the compressor. ${commonFluid}`;
+      } else {
+        return `${commonFlow} At a mass flow rate of m_dot = ${d.mdot.toFixed(3)} kg/s and isentropic efficiency eta_c = ${d.eta_pct.toFixed(2)}%, the compressor consumes |W_cv| = ${d.wdot_in.toFixed(2)} kW of shaft power. Determine the rate of heat transfer Q_cv across the control volume boundary. ${commonFluid}`;
+      }
+    }
+
+    function downloadPDFReport() {
+      if (!lastResults) return;
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const d = lastResults;
+
+      const leftMargin = 20;
+      const rightMargin = 190;
+      const contentWidth = rightMargin - leftMargin; // 170 mm
+      let y = 16;
+
+      // Clean Single-Page Word-Document Title Block (Times New Roman)
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('times', 'bold');
+      doc.setFontSize(14);
+      doc.text('STEADY FLOW ENERGY EQUATION (SFEE) ANALYSIS REPORT', 105, y, { align: 'center' });
+      y += 5.5;
+
+      doc.setFont('times', 'italic');
+      doc.setFontSize(10);
+      doc.setTextColor(55, 65, 81);
+      doc.text('Air Compressor Thermodynamic & Physics-Guided Ridge Regression Evaluation', 105, y, { align: 'center' });
+      y += 4.5;
+
+      doc.setFont('times', 'normal');
+      doc.setFontSize(9.5);
+      doc.text(`Analysis Mode: ${d.mode.toUpperCase()}   |   Date: ${new Date().toLocaleDateString()}`, 105, y, { align: 'center' });
+      y += 3.5;
+
+      // Formal double-line horizontal rule
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.6);
+      doc.line(leftMargin, y, rightMargin, y);
+      doc.setLineWidth(0.2);
+      doc.line(leftMargin, y + 1.2, rightMargin, y + 1.2);
+      y += 7;
+
+      // Section 1: Problem Statement
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11);
+      doc.text('1. Problem Statement', leftMargin, y);
+      y += 4.8;
+
+      doc.setFont('times', 'normal');
+      doc.setFontSize(10);
+      const questionLines = doc.splitTextToSize(buildGeneratedQuestion(d), contentWidth);
+      doc.text(questionLines, leftMargin, y);
+      y += questionLines.length * 4.5 + 5;
+
+      // Section 2: Governing Equations
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11);
+      doc.text('2. Governing Thermodynamic Equations', leftMargin, y);
+      y += 5;
+
+      doc.setFont('times', 'normal');
+      doc.setFontSize(9.8);
+      const eqLines = [
+        '• General SFEE (Open Control Volume):   Q_cv - W_cv = m_dot * [ (h2 - h1) + (C2^2 - C1^2)/2000 + g*(z2 - z1)/1000 ]',
+        '• Isentropic Compression Temperature:     T2s = T1 * (P2 / P1)^((gamma - 1) / gamma)',
+        '• Compressor Isentropic Efficiency:     eta_c = (T2s - T1) / (T2 - T1)   =>   T2 = T1 + (T2s - T1) / eta_c',
+        '• Ideal Gas Enthalpy Relation:          h1 = cp * T1 ,   h2 = cp * T2 ,   dh = h2 - h1'
+      ];
+      eqLines.forEach(line => {
+        doc.text(line, leftMargin + 2, y);
+        y += 4.6;
+      });
+      y += 4;
+
+      // Section 3: Operating Parameters & Thermodynamic State Table
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11);
+      doc.text('3. Given Data & Solved Thermodynamic Properties', leftMargin, y);
+      y += 3.8;
+
+      const tableRows = [
+        ['Parameter', 'Value', 'Parameter', 'Value'],
+        ['Mass Flow Rate (m_dot)', `${d.mdot.toFixed(4)} kg/s`, 'Pressure Ratio (rp = P2/P1)', `${d.rp.toFixed(3)}`],
+        ['Inlet Pressure (P1)', `${d.p1.toFixed(2)} kPa`, 'Outlet Pressure (P2)', `${d.p2.toFixed(2)} kPa`],
+        ['Inlet Temperature (T1)', `${d.t1.toFixed(2)} K`, 'Outlet Temperature (T2)', `${d.t2.toFixed(2)} K`],
+        ['Isentropic Temp (T2s)', `${d.t2s.toFixed(2)} K`, 'Isentropic Efficiency (eta_c)', `${d.eta_pct.toFixed(2)} %`],
+        ['Inlet Enthalpy (h1)', `${d.h1.toFixed(2)} kJ/kg`, 'Outlet Enthalpy (h2)', `${d.h2.toFixed(2)} kJ/kg`],
+        ['Inlet Velocity (C1)', `${d.c1.toFixed(2)} m/s`, 'Outlet Velocity (C2)', `${d.c2.toFixed(2)} m/s`],
+        ['Inlet Elevation (z1)', `${d.z1.toFixed(2)} m`, 'Outlet Elevation (z2)', `${d.z2.toFixed(2)} m`],
+        ['Enthalpy Change (dh)', `${d.dh.toFixed(2)} kJ/kg`, 'Boundary Heat Transfer (Q_cv)', `${d.qdot.toFixed(2)} kW`],
+        ['Kinetic Energy Change (dke)', `${d.dke.toFixed(4)} kJ/kg`, 'Potential Energy Change (dpe)', `${d.dpe.toFixed(5)} kJ/kg`]
+      ];
+
+      const colWidths = [48, 37, 48, 37];
+      const rowHeight = 6.2;
+      doc.setDrawColor(120, 120, 120);
+      doc.setLineWidth(0.25);
+
+      tableRows.forEach((row, rIdx) => {
+        let xPos = leftMargin;
+        if (rIdx === 0) {
+          doc.setFillColor(242, 242, 242);
+          doc.rect(leftMargin, y, contentWidth, rowHeight, 'FD');
+        }
+        row.forEach((cell, cIdx) => {
+          doc.rect(xPos, y, colWidths[cIdx], rowHeight, 'S');
+          doc.setFont('times', rIdx === 0 || cIdx === 0 || cIdx === 2 ? 'bold' : 'normal');
+          doc.setFontSize(9.2);
+          doc.text(cell, xPos + 2.2, y + 4.3);
+          xPos += colWidths[cIdx];
+        });
+        y += rowHeight;
+      });
+
+      y += 6;
+
+      // Section 4: Final Solved Output & Physics-Guided Ridge ML Comparison
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11);
+      doc.text('4. Final Answer & Physics-Guided Ridge ML Verification', leftMargin, y);
+      y += 3.8;
+
+      const summaryRows = [
+        ['Primary Solved Output', `${d.primaryValText}  (${d.primarySecText})`],
+        ['Analytical SFEE Shaft Power (W_cv,SFEE)', `${d.wdot_in.toFixed(6)} kW`],
+        ['Physics-Guided Ridge ML Prediction (W_cv,ML)', `${d.wdot_ml.toFixed(6)} kW`],
+        ['Absolute Error  |W_cv,SFEE - W_cv,ML|', `${d.abs_err.toExponential(4)} kW`],
+        ['Relative Percentage Error (%)', `${d.rel_err_pct.toFixed(8)} %`]
+      ];
+
+      summaryRows.forEach((row, idx) => {
+        if (idx === 0) {
+          doc.setFillColor(245, 245, 245);
+          doc.rect(leftMargin, y, contentWidth, rowHeight, 'FD');
+        }
+        doc.rect(leftMargin, y, 78, rowHeight, 'S');
+        doc.rect(leftMargin + 78, y, contentWidth - 78, rowHeight, 'S');
+        doc.setFont('times', 'bold');
+        doc.setFontSize(9.5);
+        doc.text(row[0], leftMargin + 2.5, y + 4.3);
+        doc.setFont('times', idx === 0 ? 'bold' : 'normal');
+        doc.text(row[1], leftMargin + 80.5, y + 4.3);
+        y += rowHeight;
+      });
+
+      // Single-page footer note
+      doc.setFont('times', 'italic');
+      doc.setFontSize(9);
+      doc.setTextColor(75, 85, 99);
+      doc.text('Generated by Steady Flow Energy Equation (SFEE) Air Compressor Simulator', 105, 286, { align: 'center' });
+
+      doc.save('SFEE_Compressor_Analysis_Report.pdf');
+    }
+
+    // Initialize dashboard on load
+    window.addEventListener('DOMContentLoaded', () => {
+      populateSolveDropdown();
+      updateInputVisibility();
+      runAnalysis();
+    });
+  </script>
+</body>
+</html>
